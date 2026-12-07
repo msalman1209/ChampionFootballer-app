@@ -1,0 +1,54 @@
+name: champion_footballer
+description: "Champion Footballer — Flutter app. Same UI, same Woodford Bourne Pro fonts, same live backend as championfootballer.com."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.5.0
+  flutter: ">=3.24.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.2
+  provider: ^6.1.2
+  shared_preferences: ^2.3.2
+  fl_chart: ^0.69.0
+  intl: ^0.19.0
+  url_launcher: ^6.3.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/fonts/
+    - assets/images/
+
+  fonts:
+    - family: WoodfordBournePro
+      fonts:
+        - asset: assets/fonts/WoodfordBournePro-Light.ttf
+          weight: 300
+        - asset: assets/fonts/WoodfordBournePro-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/WoodfordBournePro-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/WoodfordBournePro-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/WoodfordBournePro-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/WoodfordBournePro-Black.ttf
+          weight: 900
+    - family: Anton
+      fonts:
+        - asset: assets/fonts/Anton-Regular.ttf
+          weight: 400
+    - family: BebasNeue
+      fonts:
+        - asset: assets/fonts/BebasNeue-Regular.ttf
+          weight: 400
