@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../core/api.dart';
 import '../../core/auth.dart';
 import '../../core/models.dart';
+import '../../core/push_notifications.dart';
 import '../../core/routes.dart';
 import '../../core/theme.dart';
 import '../../widgets/common.dart';
@@ -545,6 +546,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ],
                 ),
               )),
+        // ---- Push notification settings ----
+        const _NotificationSettingsSection(),
         // ---- Sign out ----
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
@@ -874,4 +877,234 @@ Future<Map<String, dynamic>> _patchJson(
           'Update failed (${res.statusCode})')
       : 'Update failed (${res.statusCode})';
   throw ApiException(message.toString(), res.statusCode);
+}
+
+/// Push notification preferences: three independent category switches
+/// (match reminders / stats & voting reminders / achievements), backed
+/// by GET/PUT /notifications/preferences. Changes take effect
+/// immediately; the backend checks them at send time.
+class _NotificationSettingsSection extends StatefulWidget {
+  const _NotificationSettingsSection();
+
+  @override
+  State<_NotificationSettingsSection> createState() =>
+      _NotificationSettingsSectionState();
+}
+
+class _NotificationSettingsSectionState
+    extends State<_NotificationSettingsSection> {
+  bool _loading = true;
+  bool _enabling = false;
+  PushPermissionState _permission = PushPermissionState.notDetermined;
+  NotificationPreferences? _preferences;
+
+  PushNotificationService get _push =>
+      context.read<PushNotificationService>();
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final permission = await _push.permissionState();
+    final preferences = await _push.fetchPreferences();
+    if (!mounted) return;
+    setState(() {
+      _permission = permission;
+      _preferences = preferences;
+      _loading = false;
+    });
+  }
+
+  Future<void> _enable() async {
+    setState(() => _enabling = true);
+    final state = await _push.requestPermissionAndRegister();
+    if (!mounted) return;
+    setState(() {
+      _permission = state;
+      _enabling = false;
+    });
+    if (state == PushPermissionState.granted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Push notifications enabled')),
+      );
+    }
+  }
+
+  Future<void> _toggle(
+    String key,
+    bool value,
+    NotificationPreferences updated,
+  ) async {
+    final previous = _preferences;
+    setState(() => _preferences = updated);
+    final ok = await _push.updatePreferences({key: value});
+    if (!mounted) return;
+    if (!ok) {
+      setState(() => _preferences = previous);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Could not update notification settings. Please try again.'),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final configured = _permission != PushPermissionState.notConfigured;
+    final preferences = _preferences;
+    // Switches stay usable while permission is pending/denied (the
+    // preference is stored server-side and applies once permission is
+    // granted), but are disabled until Firebase is set up.
+    final switchesEnabled = configured && preferences != null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionHeader(title: 'Push Notifications'),
+        CfCard(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: _loading
+              ? const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 24),
+                  child: Center(
+                    child: CircularProgressIndicator(
+                        color: AppColors.primary),
+                  ),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!configured)
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
+                        child: Text(
+                          'Push notifications are not set up yet.',
+                          style: AppText.dim,
+                        ),
+                      ),
+                    if (configured &&
+                        _permission == PushPermissionState.denied)
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
+                        child: Text(
+                          'Notifications are turned off for this app. '
+                          'Enable them in your device settings to receive '
+                          'push notifications.',
+                          style: AppText.dim,
+                        ),
+                      ),
+                    if (configured &&
+                        _permission != PushPermissionState.granted)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            onPressed: _enabling ? null : _enable,
+                            icon: _enabling
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.notifications_active_outlined,
+                                    size: 18),
+                            label: const Text('ENABLE NOTIFICATIONS'),
+                          ),
+                        ),
+                      ),
+                    if (preferences == null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                        child: Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Could not load notification settings.',
+                                style: AppText.dim,
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () {
+                                setState(() => _loading = true);
+                                _load();
+                              },
+                              child: const Text('RETRY'),
+                            ),
+                          ],
+                        ),
+                      )
+                    else ...[
+                      _switchTile(
+                        title: 'Match reminders',
+                        subtitle:
+                            '24 hours and 1 hour before kick-off',
+                        value: preferences.matchReminders,
+                        enabled: switchesEnabled,
+                        onChanged: (value) => _toggle(
+                          'matchReminders',
+                          value,
+                          preferences.copyWith(matchReminders: value),
+                        ),
+                      ),
+                      const Divider(height: 1, indent: 16, endIndent: 16),
+                      _switchTile(
+                        title: 'Match statistics & voting reminders',
+                        subtitle:
+                            'When the score is added and 24 hours after '
+                            'the match',
+                        value: preferences.statsReminders,
+                        enabled: switchesEnabled,
+                        onChanged: (value) => _toggle(
+                          'statsReminders',
+                          value,
+                          preferences.copyWith(statsReminders: value),
+                        ),
+                      ),
+                      const Divider(height: 1, indent: 16, endIndent: 16),
+                      _switchTile(
+                        title: 'Achievements & ranking updates',
+                        subtitle:
+                            'Achievement unlocks and ranking milestones',
+                        value: preferences.achievements,
+                        enabled: switchesEnabled,
+                        onChanged: (value) => _toggle(
+                          'achievements',
+                          value,
+                          preferences.copyWith(achievements: value),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _switchTile({
+    required String title,
+    required String subtitle,
+    required bool value,
+    required bool enabled,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return SwitchListTile(
+      title: Text(title, style: AppText.cardTitle),
+      subtitle: Text(subtitle, style: AppText.smallDim),
+      value: value,
+      onChanged: enabled ? onChanged : null,
+      activeThumbColor: AppColors.primary,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+    );
+  }
 }

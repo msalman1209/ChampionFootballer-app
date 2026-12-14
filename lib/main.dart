@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'core/api.dart';
 import 'core/auth.dart';
+import 'core/push_notifications.dart';
 import 'core/routes.dart';
 import 'core/theme.dart';
 import 'screens/admin/admin_dashboard_screen.dart';
@@ -30,26 +33,50 @@ import 'screens/trophyroom/trophy_room_screen.dart';
 /// Champion Footballer — Flutter app entry point.
 /// Same UI, same Woodford Bourne Pro fonts, same live backend as
 /// championfootballer.com (https://cfbackend.championfootballer.co.uk).
+/// Global navigator key so push notification taps can deep-link to the
+/// relevant screen (match / add stats / rewards).
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
 void main() {
-  runApp(const ChampionFootballerApp());
+  WidgetsFlutterBinding.ensureInitialized();
+  final api = ApiClient();
+  final pushNotifications = PushNotificationService(api);
+  final auth = AuthService(api, pushNotifications: pushNotifications)
+    ..init();
+  // Non-blocking and guarded: if Firebase is not configured yet
+  // (no google-services.json) push simply stays disabled.
+  unawaited(pushNotifications.init(navigatorKey: navigatorKey));
+  runApp(ChampionFootballerApp(
+    api: api,
+    auth: auth,
+    pushNotifications: pushNotifications,
+  ));
 }
 
 class ChampionFootballerApp extends StatelessWidget {
-  const ChampionFootballerApp({super.key});
+  const ChampionFootballerApp({
+    super.key,
+    required this.api,
+    required this.auth,
+    required this.pushNotifications,
+  });
+
+  final ApiClient api;
+  final AuthService auth;
+  final PushNotificationService pushNotifications;
 
   @override
   Widget build(BuildContext context) {
-    final api = ApiClient();
     return MultiProvider(
       providers: [
         Provider<ApiClient>.value(value: api),
-        ChangeNotifierProvider<AuthService>(
-          create: (_) => AuthService(api)..init(),
-        ),
+        Provider<PushNotificationService>.value(value: pushNotifications),
+        ChangeNotifierProvider<AuthService>.value(value: auth),
       ],
       child: MaterialApp(
         title: 'Champion Footballer',
         debugShowCheckedModeBanner: false,
+        navigatorKey: navigatorKey,
         theme: AppTheme.dark,
         home: const _Gate(),
         routes: {

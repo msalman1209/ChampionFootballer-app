@@ -4,6 +4,14 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
+// Firebase (push notifications): apply the google-services plugin only
+// when google-services.json has been added to this folder
+// (android/app/google-services.json, package com.championfootballer.app).
+// Without the file the app still builds and runs; push stays disabled.
+if (file('google-services.json').exists()) {
+    apply plugin: 'com.google.gms.google-services'
+}
+
 def localProperties = new Properties()
 def localPropertiesFile = rootProject.file('local.properties')
 if (localPropertiesFile.exists()) {

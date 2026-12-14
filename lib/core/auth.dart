@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'models.dart';
+import 'push_notifications.dart';
 
 /// Auth state, mirroring the website's auth flow
 /// (web frontend src/lib/api.ts `authAPI` + src/lib/authStorage.ts).
@@ -21,9 +23,14 @@ import 'models.dart';
 /// The token + user are persisted with SharedPreferences so the app
 /// stays signed in, exactly like the website session.
 class AuthService extends ChangeNotifier {
-  AuthService(this._api);
+  AuthService(this._api, {PushNotificationService? pushNotifications})
+      : _push = pushNotifications;
 
   final ApiClient _api;
+
+  /// Push notifications hook (optional). All calls are best-effort and
+  /// guarded inside the service, so auth never breaks if push fails.
+  final PushNotificationService? _push;
 
   static const _kToken = 'cf_token';
   static const _kUser = 'cf_user';
@@ -67,6 +74,10 @@ class AuthService extends ChangeNotifier {
     }
     _initialised = true;
     notifyListeners();
+    if (isLoggedIn) {
+      // Session restored: silently re-register the push token.
+      unawaited(_push?.registerTokenIfPermitted() ?? Future<void>.value());
+    }
   }
 
   Map<String, dynamic>? _extractUserMap(dynamic data) {
@@ -113,6 +124,8 @@ class AuthService extends ChangeNotifier {
       _api.token = token;
       _user = User.fromJson(userMap);
       await _persist();
+      unawaited(_push?.registerTokenIfPermitted() ??
+          Future<void>.value());
       return true;
     } on ApiException catch (e) {
       _error = e.message;
@@ -139,6 +152,8 @@ class AuthService extends ChangeNotifier {
         _api.token = token;
         _user = User.fromJson(userMap);
         await _persist();
+        unawaited(_push?.registerTokenIfPermitted() ??
+            Future<void>.value());
         return true;
       }
       // Some accounts need email verification first; the caller checks
@@ -171,6 +186,8 @@ class AuthService extends ChangeNotifier {
         _api.token = token;
         _user = User.fromJson(userMap);
         await _persist();
+        unawaited(_push?.registerTokenIfPermitted() ??
+            Future<void>.value());
         return true;
       }
       _error = map['error']?.toString() ?? map['message']?.toString();
@@ -206,6 +223,9 @@ class AuthService extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    // Remove this device's push token first, while still authenticated.
+    // Best effort: the service never throws.
+    await _push?.removeDeviceToken();
     try {
       await _api.post('/auth/logout');
     } catch (_) {

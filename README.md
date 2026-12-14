@@ -34,3 +34,25 @@ OAuth URLs as the website in the browser.
 
 Default API base URL: `https://cfbackend.championfootballer.co.uk`
 (local dev: `http://localhost:5000` — see `lib/core/api.dart`).
+
+## Push notifications (Firebase)
+
+Push notifications use Firebase Cloud Messaging. Three categories,
+each switchable in the app under Profile → Push Notifications:
+match reminders (24h + 1h before kick-off), match statistics & voting
+reminders, and achievements & ranking updates.
+
+One-time setup:
+
+1. In the [Firebase console](https://console.firebase.google.com),
+   add an Android app with package name `com.championfootballer.app`
+   (must match `applicationId` in `android/app/build.gradle`).
+2. Download `google-services.json` and place it at
+   `android/app/google-services.json`.
+3. Rebuild: `flutter pub get` then `flutter build apk --release`.
+
+The google-services Gradle plugin is applied only when that file
+exists, so the app builds and runs without it — push notifications
+simply stay disabled (the profile screen shows "not set up yet")
+until the file is added. Note the Firebase packages need a recent
+Flutter (3.44+) / Dart (3.12+).
