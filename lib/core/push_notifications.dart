@@ -10,12 +10,15 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'api.dart';
 import 'routes.dart';
 
-/// Firebase Cloud Messaging push notifications.
+/// Firebase Cloud Messaging push notifications (mobile app only —
+/// there is no web push).
 ///
-/// Categories (shared contract with backend + web):
-///   match_reminders — 24h + 1h before kickoff
-///   stats_reminders — score uploaded + 24h after match end
-///   achievements    — achievement unlocks + XP tier milestones
+/// Categories (shared contract with backend):
+///   match_reminders — 24h + 1h before kickoff (toggleable)
+///   stats_reminders — score uploaded + 24h after match end (toggleable)
+///   achievements    — achievement unlocks + XP tier milestones (toggleable)
+///   general         — every other in-app (Alerts) notification, mirrored
+///                     to push by the backend; always sent, no toggle.
 ///
 /// Backend API (Bearer auth, same base URL as every other call):
 ///   POST /notifications/devices         { token, platform }
@@ -26,7 +29,8 @@ import 'routes.dart';
 /// Push payload data (all strings):
 ///   { category, type, screen, matchId, leagueId, url }
 ///   screen: match -> match detail, match_stats -> add stats / votes
-///           (MatchPlayScreen), rewards -> rewards screen.
+///           (MatchPlayScreen), rewards -> rewards screen,
+///           league -> league detail, home/unknown -> home.
 ///
 /// Everything degrades gracefully until Firebase is configured
 /// (android/app/google-services.json): [init] catches the failure,
@@ -106,6 +110,7 @@ class PushNotificationService {
     'match_reminders': 'Match reminders',
     'stats_reminders': 'Match statistics & voting reminders',
     'achievements': 'Achievements & ranking updates',
+    'general': 'General notifications',
   };
 
   static const Map<String, String> _channelDescriptions = {
@@ -113,6 +118,7 @@ class PushNotificationService {
     'stats_reminders':
         'Reminders to enter your match statistics and cast your votes.',
     'achievements': 'Achievement unlocks and ranking milestones.',
+    'general': 'Match, league and season updates from your Alerts.',
   };
 
   bool _configured = false;
@@ -359,7 +365,7 @@ class PushNotificationService {
     if (notification == null) return;
     final category = message.data['category']?.toString();
     final channelId =
-        _channelNames.containsKey(category) ? category! : 'match_reminders';
+        _channelNames.containsKey(category) ? category! : 'general';
     unawaited(
       _localNotifications.show(
         id: (message.messageId ?? notification.hashCode.toString())
@@ -409,7 +415,8 @@ class PushNotificationService {
 
     final screen = data['screen']?.toString();
     final matchId = data['matchId']?.toString() ?? '';
-    String? route;
+    final leagueId = data['leagueId']?.toString() ?? '';
+    String route = Routes.home;
     Object? arguments;
     switch (screen) {
       case 'match':
@@ -428,10 +435,16 @@ class PushNotificationService {
       case 'rewards':
         route = Routes.rewards;
         break;
-    }
-    if (route == null) {
-      _pendingTapData = null;
-      return;
+      case 'league':
+        if (leagueId.isNotEmpty) {
+          route = Routes.leagueDetail;
+          arguments = leagueId;
+        }
+        break;
+      default:
+        // 'home', unknown or missing screen: land on home.
+        route = Routes.home;
+        break;
     }
     if (!_isLoggedIn) return; // flushed again after login
 

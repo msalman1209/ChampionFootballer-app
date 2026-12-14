@@ -35,12 +35,16 @@ OAuth URLs as the website in the browser.
 Default API base URL: `https://cfbackend.championfootballer.co.uk`
 (local dev: `http://localhost:5000` — see `lib/core/api.dart`).
 
-## Push notifications (Firebase)
+## Push notifications (Firebase, app only)
 
-Push notifications use Firebase Cloud Messaging. Three categories,
-each switchable in the app under Profile → Push Notifications:
-match reminders (24h + 1h before kick-off), match statistics & voting
-reminders, and achievements & ranking updates.
+Push notifications are **mobile app only** — there is no web push and
+no web Firebase config to set up. They use Firebase Cloud Messaging.
+Three automated categories, each switchable in the app under
+Profile → Push Notifications: match reminders (24h + 1h before
+kick-off), match statistics & voting reminders, and achievements &
+ranking updates. Every other in-app (Alerts) notification — new
+matches, result updates, season invites, and so on — is also sent as
+a push automatically (general notifications, always on).
 
 One-time setup:
 
@@ -49,7 +53,11 @@ One-time setup:
    (must match `applicationId` in `android/app/build.gradle`).
 2. Download `google-services.json` and place it at
    `android/app/google-services.json`.
-3. Rebuild: `flutter pub get` then `flutter build apk --release`.
+3. On the backend server, set `FIREBASE_SERVICE_ACCOUNT_JSON` in
+   `.env` (Firebase console → Project settings → Service accounts →
+   Generate new private key) and restart the backend. That is the
+   only server-side config — no web/VAPID keys are needed.
+4. Rebuild: `flutter pub get` then `flutter build apk --release`.
 
 The google-services Gradle plugin is applied only when that file
 exists, so the app builds and runs without it — push notifications
